@@ -45,6 +45,10 @@ prove that model through the full browser-to-database path. A deterministic
 fake platform gives fast tests and removes OAuth, app review, quota, and outage
 risk while the domain model is still changing.
 
+Decision: the fake platform is kept permanently as test equipment, not removed
+after M1. CI runs the whole publish path against it (M1.12), and later
+milestones use it as a platform that can be made to fail on demand.
+
 ### Completion gate
 
 A signed-in creator can create content, attach one local media file, create and
@@ -259,10 +263,59 @@ PR 1 defines the contract that the route PRs implement:
 
 - [ ] Add a Goose migration for `posts` linking content to a platform account.
 - Scope: owner-safe relationships, caption, status including `failed`, external
-  post ID, and timestamps.
+  post ID, failure reason, and timestamps.
+- Schema rules:
+  - `post_id BIGSERIAL PRIMARY KEY`.
+  - `owner_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE`.
+  - `content_id BIGINT NOT NULL` and `platform_account_id BIGINT NOT NULL`,
+    indexed by `posts_content_id_idx` and `posts_platform_account_id_idx`.
+  - `caption TEXT NOT NULL CHECK (char_length(caption) <= 2200)`. An empty
+    caption is allowed.
+  - `status TEXT NOT NULL CHECK (status IN ('published', 'failed'))`. These are
+    the only states for now; background publishing (M4 in the
+    [roadmap](roadmap-to-real-publishing.md)) adds in-progress states in a
+    later migration.
+  - `external_post_id TEXT` and `failure_reason TEXT`, both nullable.
+  - `created_at` and `updated_at`: `TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP`.
+  - Owner-safe composite foreign keys, both `ON DELETE CASCADE`:
+    `(content_id, owner_id)` references `content (content_id, creator_id)`,
+    and `(platform_account_id, owner_id)` references
+    `platform_accounts (platform_account_id, user_id)`. Because both share
+    `owner_id`, the database itself rejects a post whose content and account
+    belong to different users.
+  - The same migration first adds the unique constraints those keys reference:
+    `content_content_id_creator_id_key UNIQUE (content_id, creator_id)` and
+    `platform_accounts_platform_account_id_user_id_key UNIQUE (platform_account_id, user_id)`.
+  - `posts_outcome_check`: a `published` post has an `external_post_id` that is
+    not null and not blank, and a null `failure_reason`; a `failed` post has a
+    `failure_reason` that is not null and not blank, and a null
+    `external_post_id`.
+  - `posts_active_destination_key`: a unique index on
+    `(content_id, platform_account_id) WHERE status <> 'failed'`. There is at
+    most one non-failed post per content item and account, so a double click
+    cannot post twice, but after a `failed` post the creator can publish to
+    that account again.
+- Deleting a user, content item, or platform account deletes its posts.
+- Down migration drops `posts` and then the two new unique constraints;
+  existing users, content, and platform accounts remain.
 - Out of scope: a public post-creation route, scheduling, metrics, and retries.
-- Verify: migrate up and down, allow multiple platform posts for one content
-  item, and reject relationships across different users.
+- Verify:
+  - Migrate up and down with existing users, content, and platform accounts,
+    which stay unchanged. Down removes `posts` and both new unique constraints,
+    and the migration then applies again.
+  - Valid `published` and `failed` posts persist, and one content item can have
+    multiple platform posts.
+  - Relationships across different users are rejected: another user's content
+    or platform account fails a composite foreign key.
+  - The checks reject a `published` post without an external ID or with a
+    failure reason, a `failed` post without a reason or with an external ID, an
+    unknown status, and a 2,201-character caption. A 2,200-character caption
+    and an empty caption are accepted.
+  - A second non-failed post for the same content and account is rejected. A
+    `published` post after a `failed` one, and several `failed` posts for the
+    same pair, are accepted.
+  - Deleting the content item, the platform account, or the user deletes its
+    posts.
 
 ### M1.8: Publish synchronously to the fake platform
 
@@ -276,6 +329,101 @@ PR 1 defines the contract that the route PRs implement:
 - Verify: reject invalid ownership and missing media, prove one request creates
   the expected saved post and external ID, and prove a provider failure saves
   one `failed` post.
+
+#### M1.8 API contract
+
+The publish route implements this contract, and M1.8a returns the same post
+JSON:
+
+- The route is `POST /content/{contentID}/publish` in the API, exposed as
+  `POST /api/content/{contentID}/publish` through the gateway and the existing
+  `/api/content/:path*` web rewrite. Every response sets
+  `Cache-Control: private, no-store`.
+- The request body is a JSON object, for example
+  `{"platform_account_id": 3, "caption": "First upload"}`.
+  - Unknown fields, trailing data, wrong types, and bodies over 16 KiB return
+    `400` with `{"error":"invalid request body"}`.
+  - `platform_account_id` is required and must be at least 1, otherwise the
+    response is `400` with `{"error":"platform_account_id is required"}`.
+  - `caption` is an optional string that defaults to `""` and is not trimmed.
+    It must be at most 2,200 characters, counted as Unicode code points,
+    otherwise the response is `400` with
+    `{"error":"caption must be at most 2200 characters"}`.
+- Checks run in this order:
+  1. Missing or rejected authentication returns `401` using the existing
+     authentication error format.
+  2. A content ID that is not a positive integer returns `400` with
+     `{"error":"invalid content ID"}`.
+  3. The request body rules, as listed above.
+  4. Content that is missing or not owned by the caller returns `404` with
+     `{"error":"content not found"}`.
+  5. A platform account that is missing or not owned by the caller returns
+     `404` with `{"error":"platform account not found"}`.
+  6. Content with no media returns `409` with
+     `{"error":"content has no media"}`.
+  7. An existing non-failed post for this content and account returns `409`
+     with `{"error":"content is already published to this account"}`. A
+     `posts_active_destination_key` violation at insert maps to the same
+     response.
+- Publishing calls the fake publisher, a function passed into the handler
+  constructor so tests can force a failure. The production fake always
+  succeeds and returns the external ID
+  `fake-post-{content_id}-{platform_account_id}`, such as `fake-post-5-3`.
+- When the publisher succeeds, the post is inserted as `published` and the
+  route returns `201` with the post JSON.
+- When the publisher returns an error, the post is inserted as `failed` with
+  `failure_reason` set to the error's text, and the route still returns `201`
+  with the post JSON, whose `status` is `"failed"`. The request succeeded in
+  recording an outcome; the web app reads `status`.
+- Database errors return `500` with a short `{"error":...}` object.
+- The post JSON has this shape and never includes `owner_id`:
+
+  ```json
+  {
+    "post_id": 12,
+    "content_id": 5,
+    "platform_account_id": 3,
+    "caption": "First upload",
+    "status": "published",
+    "external_post_id": "fake-post-5-3",
+    "failure_reason": null,
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+  }
+  ```
+
+  For a failed post, `external_post_id` is `null` and `failure_reason` is a
+  string.
+- Known gap: the duplicate check runs before the publisher call. Two
+  simultaneous requests can both call the publisher; one then loses at insert
+  and gets the `409`. That is harmless for the fake. Background publishing (M4
+  in the roadmap) fixes it for real platforms by saving the post before
+  calling the platform.
+
+### M1.8a: List a content item's posts
+
+- [ ] Add authenticated `GET /content/{id}/posts` through the API and gateway.
+- Why now: a saved publish result must survive a page reload, and background
+  publishing (M4 in the roadmap) will poll this route.
+- Scope: ownership and the post JSON from the M1.8 API contract, in `post_id`
+  order and including failed posts.
+- Contract:
+  - Exposed as `GET /api/content/{contentID}/posts` through the gateway and the
+    existing `/api/content/:path*` web rewrite. Responses set
+    `Cache-Control: private, no-store`.
+  - Missing or rejected authentication returns `401` using the existing
+    authentication error format. A content ID that is not a positive integer
+    returns `400` with `{"error":"invalid content ID"}`.
+  - Content that is missing or not owned by the caller returns `404` with
+    `{"error":"content not found"}`.
+  - Otherwise the route returns `200` with a JSON array of post objects,
+    ordered by `post_id` ascending and including failed posts. A content item
+    with no posts returns `[]`, never `null`.
+- Out of scope: UI and pagination.
+- Verify: reject anonymous access, an invalid content ID, and another user's
+  content; return `[]` when there are no posts; return a `failed` and a
+  `published` post in `post_id` order with the exact fields; and never show one
+  user's posts to another.
 
 ### M1.9: Attach one media file in the web app
 
@@ -307,6 +455,27 @@ PR 1 defines the contract that the route PRs implement:
   dashboard.
 - Verify: web build passes and one browser flow completes the milestone gate.
 
+### M1.12: Pipeline smoke test (required)
+
+- [ ] Add one Go test that walks the whole fake publish path through the API
+  router against a freshly migrated database.
+- Why now: it needs only the API routes, so it lands right after M1.8a, before
+  the web screens in M1.9 to M1.11.
+- Scope: `TestFakePublishPipelineAgainstPostgres` in
+  `apps/api/pipeline_smoke_test.go`. Through the real `newRouter` routes it
+  creates content, uploads a small MP4, creates the fake account, publishes,
+  and reads the posts back, then queries the database directly for the exact
+  rows saved in `content`, `platform_accounts`, and `posts`. It needs
+  `DATABASE_URL`, so it runs in the existing CI job, and it inserts its user
+  row directly, as other tests do, because `/me` calls Clerk.
+- Decision: production authentication stays identical; the test gets past
+  Clerk with the smallest change that allows it.
+- Out of scope: browser tests and new product behavior. A Playwright browser
+  test comes later, once Clerk test keys are stored as CI secrets.
+- Verify: the test runs in CI instead of skipping, it fails if any step of the
+  path breaks, and `TestAuthorizationBoundary` and the other existing tests
+  still pass.
+
 ### Milestone review before M2
 
 Discuss whether `content`, `platform_accounts`, and `posts` express the real
@@ -324,6 +493,10 @@ Answer before starting M2:
 - Is synchronous publishing still tolerable at realistic file sizes?
 
 ## Milestone 2: Publish one real video to YouTube - proposed
+
+Note: the proposal in
+[roadmap-to-real-publishing.md](roadmap-to-real-publishing.md) replaces
+Milestones 2 and 3, to be confirmed at the M1 milestone review.
 
 ### Why this milestone
 
