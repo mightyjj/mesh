@@ -120,7 +120,7 @@ M7  Public beta: hosting + reviews                Submit Meta App Review (it nee
 - [ ] **M1.7 Posts table.** Columns: `post_id`, `owner_id`, `content_id`, `platform_account_id`, `caption`, `status` (`published` or `failed`), `external_post_id`, ➕ `failure_reason`, and timestamps.
   - Make cross-user posts impossible in the database itself. Add `UNIQUE (content_id, creator_id)` on `content` and `UNIQUE (platform_account_id, user_id)` on `platform_accounts`. Then add composite foreign keys from `posts (content_id, owner_id)` and `posts (platform_account_id, owner_id)`.
   - ➕ A partial unique index on `(content_id, platform_account_id) WHERE status <> 'failed'`. A double-click can't post twice, but a failed post can be retried.
-- [ ] **M1.8 Publish route.** `POST /content/{id}/publish` with `{platform_account_id, caption}`. It checks ownership and that media exists, calls the fake publisher, and saves the post with a deterministic external ID such as `fake-post-{post_id}`. Pass the publisher in as a function so tests can make it fail.
+- [ ] **M1.8 Publish route.** `POST /content/{id}/publish` with `{platform_account_id, caption}`. It checks ownership and that media exists, calls the fake publisher, and saves the post with a deterministic external ID, `fake-post-{content_id}-{platform_account_id}`. Pass the publisher in as a function so tests can make it fail.
 - [ ] ➕ **M1.8a Read posts back.** `GET /content/{id}/posts`, so status survives a page reload. M4 will poll this route.
 - [ ] **M1.9 Upload in the UI.** Title and file in one form. Show the API's 413 and 415 messages as they are. If the upload fails, keep the item and say so.
 - [ ] **M1.10 Fake account in the UI.** Create it, list it, select it.
