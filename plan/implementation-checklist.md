@@ -46,8 +46,9 @@ fake platform gives fast tests and removes OAuth, app review, quota, and outage
 risk while the domain model is still changing.
 
 Decision: the fake platform is kept permanently as test equipment, not removed
-after M1. CI runs the whole publish path against it (M1.12), and later
-milestones use it as a platform that can be made to fail on demand.
+after M1. CI runs the whole publish path against it (M1.12), and background
+publishing (M4 in the roadmap) uses it as a platform that can be made to fail
+on demand.
 
 ### Completion gate
 
@@ -266,7 +267,8 @@ PR 1 defines the contract that the route PRs implement:
   post ID, failure reason, and timestamps.
 - Schema rules:
   - `post_id BIGSERIAL PRIMARY KEY`.
-  - `owner_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE`.
+  - `owner_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE`, indexed
+    by `posts_owner_id_idx`, as every owner column is.
   - `content_id BIGINT NOT NULL` and `platform_account_id BIGINT NOT NULL`,
     indexed by `posts_content_id_idx` and `posts_platform_account_id_idx`.
   - `caption TEXT NOT NULL CHECK (char_length(caption) <= 2200)`. An empty
@@ -289,8 +291,9 @@ PR 1 defines the contract that the route PRs implement:
   - `posts_outcome_check`: a `published` post has an `external_post_id` that is
     not null and not blank, and a null `failure_reason`; a `failed` post has a
     `failure_reason` that is not null and not blank, and a null
-    `external_post_id`. A CHECK passes when its expression is null, so every
-    not-blank regex test is paired with `IS NOT NULL`.
+    `external_post_id`. Not blank is M1.5's `~ '[^[:space:]]'` test. A CHECK
+    passes when its expression is null, so that test is always paired with
+    `IS NOT NULL`.
   - `posts_active_destination_key`: a unique index on
     `(content_id, platform_account_id) WHERE status <> 'failed'`. There is at
     most one non-failed post per content item and account, so a double click
@@ -340,8 +343,10 @@ JSON:
 
 - The route is `POST /content/{contentID}/publish` in the API, exposed as
   `POST /api/content/{contentID}/publish` through the gateway and the existing
-  `/api/content/:path*` web rewrite. Every response sets
-  `Cache-Control: private, no-store`.
+  `/api/content/:path*` web rewrite. The handler sets
+  `Cache-Control: private, no-store` on every response it writes, as the M1.6
+  handlers do. The 401s written by the shared authentication wrapper,
+  `requireClerkAuthorization`, are unchanged.
 - The request body is a JSON object, for example
   `{"platform_account_id": 3, "caption": "First upload"}`. Body checks run in
   this order:
@@ -358,6 +363,10 @@ JSON:
   4. A `caption` containing U+0000 returns `400` with
      `{"error":"caption must not contain null characters"}`. PostgreSQL cannot
      store that character, so it is rejected before the publisher is called.
+- Fields are decoded with Go's `encoding/json`, exactly as `POST /content`
+  does: a field set to `null` counts as absent, and keys match
+  case-insensitively. So `"caption": null` means an empty caption, and
+  `"platform_account_id": null` gets `platform_account_id is required`.
 - Checks run in this order:
   1. Missing or rejected authentication returns `401` using the existing
      authentication error format.
@@ -365,7 +374,9 @@ JSON:
      `{"error":"invalid content ID"}`.
   3. The body checks, in the order listed above.
   4. Content that is missing or not owned by the caller returns `404` with
-     `{"error":"content not found"}`.
+     `{"error":"content not found"}`. That includes a signed-in caller with no
+     `users` row, as in the media upload route; this route has no
+     `current user is not initialized` 409.
   5. A platform account that is missing or not owned by the caller returns
      `404` with `{"error":"platform account not found"}`.
   6. Content with no media returns `409` with
@@ -419,12 +430,14 @@ JSON:
   order and including failed posts.
 - Contract:
   - Exposed as `GET /api/content/{contentID}/posts` through the gateway and the
-    existing `/api/content/:path*` web rewrite. Responses set
-    `Cache-Control: private, no-store`.
+    existing `/api/content/:path*` web rewrite. The handler sets
+    `Cache-Control: private, no-store` on every response it writes; the
+    authentication wrapper's 401s are unchanged.
   - Missing or rejected authentication returns `401` using the existing
     authentication error format. A content ID that is not a positive integer
     returns `400` with `{"error":"invalid content ID"}`.
-  - Content that is missing or not owned by the caller returns `404` with
+  - Content that is missing or not owned by the caller, including a signed-in
+    caller with no `users` row, returns `404` with
     `{"error":"content not found"}`.
   - Otherwise the route returns `200` with a JSON array of post objects,
     ordered by `post_id` ascending and including failed posts. A content item
@@ -465,6 +478,10 @@ JSON:
   later provider states need no redesign. On page load, read the posts of each
   item that has media through M1.8a, so results survive a reload, and refresh
   an item's posts after publishing it.
+- Decision: the caption field counts characters as Unicode code points
+  (`[...caption].length`), the same way the API does, and Publish is disabled
+  over 2,200. It does not use `maxLength`, which counts UTF-16 units, so an
+  emoji would count twice.
 - Out of scope: scheduling, retries, optimistic updates, metrics, and a general
   dashboard.
 - Verify: web build passes and one browser flow completes the milestone gate.
@@ -472,7 +489,8 @@ JSON:
 ### M1.12: Pipeline smoke test (required)
 
 - [ ] Add one Go test that walks the whole fake publish path through the API
-  router against a freshly migrated database.
+  router. It uses the database that CI has already migrated with goose, found
+  through `DATABASE_URL`, and does not run migrations itself.
 - Why now: it needs only the API routes, so it lands right after M1.8a, before
   the web screens in M1.9 to M1.11.
 - Scope: `TestFakePublishPipelineAgainstPostgres` in
