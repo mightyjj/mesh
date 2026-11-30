@@ -289,7 +289,8 @@ PR 1 defines the contract that the route PRs implement:
   - `posts_outcome_check`: a `published` post has an `external_post_id` that is
     not null and not blank, and a null `failure_reason`; a `failed` post has a
     `failure_reason` that is not null and not blank, and a null
-    `external_post_id`.
+    `external_post_id`. A CHECK passes when its expression is null, so every
+    not-blank regex test is paired with `IS NOT NULL`.
   - `posts_active_destination_key`: a unique index on
     `(content_id, platform_account_id) WHERE status <> 'failed'`. There is at
     most one non-failed post per content item and account, so a double click
@@ -307,10 +308,12 @@ PR 1 defines the contract that the route PRs implement:
     multiple platform posts.
   - Relationships across different users are rejected: another user's content
     or platform account fails a composite foreign key.
-  - The checks reject a `published` post without an external ID or with a
-    failure reason, a `failed` post without a reason or with an external ID, an
-    unknown status, and a 2,201-character caption. A 2,200-character caption
-    and an empty caption are accepted.
+  - A `published` post with a null `external_post_id` is rejected.
+  - A `failed` post with a null `failure_reason` is rejected.
+  - The checks also reject a blank external ID or failure reason, a
+    `published` post with a failure reason, a `failed` post with an external
+    ID, an unknown status, and a 2,201-character caption. A 2,200-character
+    caption and an empty caption are accepted.
   - A second non-failed post for the same content and account is rejected. A
     `published` post after a `failed` one, and several `failed` posts for the
     same pair, are accepted.
@@ -340,21 +343,27 @@ JSON:
   `/api/content/:path*` web rewrite. Every response sets
   `Cache-Control: private, no-store`.
 - The request body is a JSON object, for example
-  `{"platform_account_id": 3, "caption": "First upload"}`.
-  - Unknown fields, trailing data, wrong types, and bodies over 16 KiB return
-    `400` with `{"error":"invalid request body"}`.
-  - `platform_account_id` is required and must be at least 1, otherwise the
-    response is `400` with `{"error":"platform_account_id is required"}`.
-  - `caption` is an optional string that defaults to `""` and is not trimmed.
-    It must be at most 2,200 characters, counted as Unicode code points,
-    otherwise the response is `400` with
-    `{"error":"caption must be at most 2200 characters"}`.
+  `{"platform_account_id": 3, "caption": "First upload"}`. Body checks run in
+  this order:
+  1. Malformed JSON, an empty body, a literal `null`, unknown fields, trailing
+     data, wrong types, or a body over 64 KiB return `400` with
+     `{"error":"invalid request body"}`. The limit leaves room for 2,200
+     characters even when a client escapes every one as a `\uXXXX\uXXXX`
+     surrogate pair.
+  2. A missing `platform_account_id`, or one below 1, returns `400` with
+     `{"error":"platform_account_id is required"}`.
+  3. `caption` is an optional string that defaults to `""` and is not trimmed.
+     More than 2,200 characters, counted as Unicode code points, returns `400`
+     with `{"error":"caption must be at most 2200 characters"}`.
+  4. A `caption` containing U+0000 returns `400` with
+     `{"error":"caption must not contain null characters"}`. PostgreSQL cannot
+     store that character, so it is rejected before the publisher is called.
 - Checks run in this order:
   1. Missing or rejected authentication returns `401` using the existing
      authentication error format.
   2. A content ID that is not a positive integer returns `400` with
      `{"error":"invalid content ID"}`.
-  3. The request body rules, as listed above.
+  3. The body checks, in the order listed above.
   4. Content that is missing or not owned by the caller returns `404` with
      `{"error":"content not found"}`.
   5. A platform account that is missing or not owned by the caller returns
@@ -372,9 +381,10 @@ JSON:
 - When the publisher succeeds, the post is inserted as `published` and the
   route returns `201` with the post JSON.
 - When the publisher returns an error, the post is inserted as `failed` with
-  `failure_reason` set to the error's text, and the route still returns `201`
-  with the post JSON, whose `status` is `"failed"`. The request succeeded in
-  recording an outcome; the web app reads `status`.
+  `failure_reason` set to the error's text, or `publish failed` if that text is
+  blank, and the route still returns `201` with the post JSON, whose `status`
+  is `"failed"`. The request succeeded in recording an outcome; the web app
+  reads `status`.
 - Database errors return `500` with a short `{"error":...}` object.
 - The post JSON has this shape and never includes `owner_id`:
 
@@ -419,6 +429,7 @@ JSON:
   - Otherwise the route returns `200` with a JSON array of post objects,
     ordered by `post_id` ascending and including failed posts. A content item
     with no posts returns `[]`, never `null`.
+  - Database errors return `500` with a short `{"error":...}` object.
 - Out of scope: UI and pagination.
 - Verify: reject anonymous access, an invalid content ID, and another user's
   content; return `[]` when there are no posts; return a `failed` and a
@@ -449,8 +460,11 @@ JSON:
 
 - [ ] Add a caption and publish action for uploaded content and the selected
   fake account.
-- Scope: call the publish route and display saved status and external ID as
-  labelled fields, so later provider states need no redesign.
+- Scope: call the publish route and display each saved post's account, status,
+  and external ID, or its failure reason when it failed, as labelled fields, so
+  later provider states need no redesign. On page load, read the posts of each
+  item that has media through M1.8a, so results survive a reload, and refresh
+  an item's posts after publishing it.
 - Out of scope: scheduling, retries, optimistic updates, metrics, and a general
   dashboard.
 - Verify: web build passes and one browser flow completes the milestone gate.
@@ -468,13 +482,15 @@ JSON:
   rows saved in `content`, `platform_accounts`, and `posts`. It needs
   `DATABASE_URL`, so it runs in the existing CI job, and it inserts its user
   row directly, as other tests do, because `/me` calls Clerk.
-- Decision: production authentication stays identical; the test gets past
-  Clerk with the smallest change that allows it.
+- Decision: the test authenticates the way the existing route tests do. It
+  injects session claims with `clerk.ContextWithSessionClaims` and sends no
+  `Authorization` header, so the Clerk middleware passes each request through
+  the real `newRouter` to a handler that finds the injected claims. No
+  production code changes.
 - Out of scope: browser tests and new product behavior. A Playwright browser
   test comes later, once Clerk test keys are stored as CI secrets.
-- Verify: the test runs in CI instead of skipping, it fails if any step of the
-  path breaks, and `TestAuthorizationBoundary` and the other existing tests
-  still pass.
+- Verify: the test runs in CI instead of skipping, and it fails if any step of
+  the path breaks.
 
 ### Milestone review before M2
 
