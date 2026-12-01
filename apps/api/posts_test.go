@@ -158,6 +158,10 @@ func TestPostPersistenceAgainstPostgres(t *testing.T) {
 			{"failed with an empty reason", "failed", nil, ""},
 			{"failed with a blank reason", "failed", nil, " \t\n"},
 			{"failed with an external ID", "failed", "fake-post-outcome", "fake platform unavailable"},
+			// Each row below has only the field the other status needs, so
+			// only the status condition can reject it.
+			{"published with only a failure reason", "published", nil, "fake platform unavailable"},
+			{"failed with only an external ID", "failed", "fake-post-outcome", nil},
 		} {
 			t.Run(test.name, func(t *testing.T) {
 				_, err := insertPost(userID, contentID, accountID, "Outcome", test.status, test.externalPostID, test.failureReason)
