@@ -26,6 +26,8 @@ function ContentPage() {
 	const [account, setAccount] = useState<AccountState>("loading");
 	const [content, setContent] = useState<Content[]>([]);
 	const [contentState, setContentState] = useState<ContentState>("loading");
+	// Why a video didn't upload, by content ID. Kept only until the page reloads.
+	const [uploadErrors, setUploadErrors] = useState(new Map<number, string>());
 
 	useEffect(() => {
 		let cancelled = false;
@@ -81,9 +83,19 @@ function ContentPage() {
 		};
 	}, [account, getToken]);
 
-	function addItem(item: Content) {
+	function addItem(item: Content, uploadError?: string) {
 		setContent((items) => [...items, item]);
 		setContentState("ready");
+		if (uploadError !== undefined) {
+			setUploadErrors((errors) => new Map(errors).set(item.content_id, uploadError));
+		}
+	}
+
+	function videoStatus(item: Content) {
+		if (item.original_filename) return item.original_filename;
+		const uploadError = uploadErrors.get(item.content_id);
+		if (uploadError !== undefined) return <span role="alert">Video didn't upload: {uploadError}</span>;
+		return "No video";
 	}
 
 	if (!isLoaded || !isSignedIn) return <SignedOut />;
@@ -100,7 +112,8 @@ function ContentPage() {
 				<ul>
 					{content.map((item) => (
 						<li key={item.content_id}>
-							{item.title} <small><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleDateString()}</time></small>
+							{item.title} <small><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleDateString()}</time></small>{" "}
+							{videoStatus(item)}
 						</li>
 					))}
 				</ul>

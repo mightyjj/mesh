@@ -1,6 +1,9 @@
 export type Content = {
 	content_id: number;
 	title: string;
+	original_filename: string | null;
+	mime_type: string | null;
+	byte_size: number | null;
 	created_at: string;
 };
 
@@ -11,4 +14,16 @@ export async function authorizedFetch(getToken: () => Promise<string | null>, pa
 	const headers = new Headers(init.headers);
 	headers.set("Authorization", `Bearer ${token}`);
 	return fetch(path, { ...init, headers });
+}
+
+// The API explains each failure as {"error": "..."}. A reply without one, such as a
+// proxy's error page, gives undefined.
+export async function apiErrorMessage(response: Response): Promise<string | undefined> {
+	try {
+		const { error } = await response.json();
+		if (typeof error === "string" && error !== "") return error;
+	} catch {
+		// The body isn't JSON.
+	}
+	return undefined;
 }

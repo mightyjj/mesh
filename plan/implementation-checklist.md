@@ -451,7 +451,7 @@ JSON:
 
 ### M1.9: Attach one media file in the web app
 
-- [ ] Extend the M1.2b page so a title and one media file are submitted
+- [x] Extend the M1.2b page so a title and one media file are submitted
   together.
 - Scope: create content, upload its file, and show success or a useful error.
 - Out of scope: editing, deletion, drag and drop, progress bars, and styling
