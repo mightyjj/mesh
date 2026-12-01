@@ -286,10 +286,7 @@ func TestPostPersistenceAgainstPostgres(t *testing.T) {
 // constraint or unique index raised the error.
 func assertPostgresConstraint(t *testing.T, err error, code, constraint string) {
 	t.Helper()
-	assertPostgresCode(t, err, code)
-	// assertPostgresCode has already stopped the test unless err is a
-	// *pgconn.PgError, so this type assertion cannot panic.
-	if pgErr := err.(*pgconn.PgError); pgErr.ConstraintName != constraint {
+	if pgErr, ok := err.(*pgconn.PgError); !ok || pgErr.Code != code || pgErr.ConstraintName != constraint {
 		t.Fatalf("expected PostgreSQL error %s on %s, got %v", code, constraint, err)
 	}
 }
