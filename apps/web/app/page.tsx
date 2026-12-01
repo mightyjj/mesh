@@ -2,12 +2,7 @@
 
 import { useAuth } from "@clerk/nextjs";
 import { FormEvent, useEffect, useState } from "react";
-
-type Content = {
-	content_id: number;
-	title: string;
-	created_at: string;
-};
+import { authorizedFetch, type Content } from "./api";
 
 type AccountState = "loading" | "ready" | "error";
 type ContentState = "loading" | "ready" | "error";
@@ -41,13 +36,9 @@ function ContentPage() {
 		if (!isLoaded || !isSignedIn) return;
 
 		setAccount("loading");
-		getToken()
-			.then(async (response) => {
-				if (!response) throw new Error("Could not load session token");
-				const result = await fetch("/api/me", {
-					headers: { Authorization: `Bearer ${response}` },
-				});
-				if (!result.ok) throw new Error("Could not load current user");
+		authorizedFetch(getToken, "/api/me")
+			.then((response) => {
+				if (!response.ok) throw new Error("Could not load current user");
 			})
 			.then(() => {
 				if (!cancelled) {
@@ -71,12 +62,8 @@ function ContentPage() {
 		if (account !== "ready") return;
 
 		setContentState("loading");
-		getToken()
-			.then(async (token) => {
-				if (!token) throw new Error("Could not load session token");
-				const response = await fetch("/api/content", {
-					headers: { Authorization: `Bearer ${token}` },
-				});
+		authorizedFetch(getToken, "/api/content")
+			.then(async (response) => {
 				if (!response.ok) throw new Error("Could not load content");
 				return (await response.json()) as Content[];
 			})
@@ -107,11 +94,9 @@ function ContentPage() {
 		setSubmitError(false);
 		setSubmitting(true);
 		try {
-			const token = await getToken();
-			if (!token) throw new Error("Could not load session token");
-			const response = await fetch("/api/content", {
+			const response = await authorizedFetch(getToken, "/api/content", {
 				method: "POST",
-				headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ title }),
 			});
 			if (!response.ok) throw new Error("Could not create content");

@@ -1,0 +1,14 @@
+export type Content = {
+	content_id: number;
+	title: string;
+	created_at: string;
+};
+
+// Calls the Mesh API through the web app's rewrites as the signed-in Clerk user.
+export async function authorizedFetch(getToken: () => Promise<string | null>, path: string, init: RequestInit = {}) {
+	const token = await getToken();
+	if (!token) throw new Error("Could not load session token");
+	const headers = new Headers(init.headers);
+	headers.set("Authorization", `Bearer ${token}`);
+	return fetch(path, { ...init, headers });
+}
