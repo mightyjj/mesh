@@ -35,7 +35,7 @@ be built:
 Completion evidence: a signed-in browser can reach the web app, traverse the
 gateway, authenticate with the API, and map the Clerk identity to PostgreSQL.
 
-## Milestone 1: Complete a local fake-publishing loop - current
+## Milestone 1: Complete a local fake-publishing loop - complete
 
 ### Why this milestone
 
@@ -55,6 +55,45 @@ on demand.
 A signed-in creator can create content, attach one local media file, create and
 select a fake platform account, publish synchronously, and see the saved post
 status and deterministic external ID in the browser.
+
+The completion gate passed on 2 December 2026. The production Next.js build was
+run with a real Clerk development sign in and an isolated PostgreSQL database.
+The manual browser flow uploaded a real five second MP4, created and selected a
+fake account, published with a caption, showed the saved `published` post and
+deterministic external ID, and showed the same result after a page reload.
+The final UI gate saved `post_id: 285`, `status: "published"`, and
+`external_post_id: "fake-post-374-472"`.
+
+Observed checks included:
+
+- A repeated publish returned `409` with `content is already published to this account`.
+- An invalid video returned `415`, and a file over 100 MiB returned `413`; the
+  content item remained visible with the upload failure message.
+- The browser Publish control stayed enabled at 2,200 emoji code points and
+  disabled at 2,201. The database boundary test separately accepted 2,200 and
+  rejected 2,201 characters.
+- Snapshot responses for accounts arriving after create and posts arriving
+  after publish were tested, and the newest results were preserved during
+  overlapping refreshes.
+- A foreign creator received `404` for both `GET /content/{id}/posts` and
+  `POST /content/{id}/publish`.
+- The failed outcome UI was verified with a saved database fixture. Provider
+  failure execution is covered by API tests; the live browser check used the
+  saved fixture and did not claim a live fake provider failure.
+
+The required `TestFakePublishPipelineAgainstPostgres` test runs in CI against
+the database migrated by Goose and verifies the content, platform account, and
+post rows saved by the real API route sequence.
+
+### M1 technical review
+
+The local content, platform account, and post model is proven by the complete
+fake publishing loop. The one file per content item decision and synchronous
+fake publishing remain intentionally small. Title versus caption semantics and
+expectations from real creators have not been user researched, and real
+provider latency has not been measured. Milestone 2 remains proposed; no
+Milestone 2 work has started and its roadmap has not been treated as approved
+product direction.
 
 ### M1.1: Persist content metadata
 
@@ -458,6 +497,9 @@ JSON:
   beyond accessible native controls.
 - Decision: a content item whose upload fails is kept, and the page says the
   file did not upload rather than hiding the item.
+- Known gap: the Next.js proxy buffers the upload body before the API checks
+  Clerk authentication, so a long transfer can outlast the token lifetime. The
+  local M1 uploads are fast and pass; fix this before remote platform rollout.
 - Verify: web build passes and a manual browser check creates a database record
   with a saved local file.
 
