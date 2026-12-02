@@ -30,7 +30,7 @@ export function ContentItem({
 			})
 			.then((items) => {
 				if (!cancelled) {
-					setPosts(items);
+					setPosts((current) => [...items, ...current.filter((post) => !items.some((item) => item.post_id === post.post_id))].sort((a, b) => a.post_id - b.post_id));
 					setPostsState("ready");
 				}
 			})
