@@ -2,8 +2,9 @@
 
 import { useAuth } from "@clerk/nextjs";
 import { useEffect, useState } from "react";
+import { AccountsSection } from "./accounts-section";
 import { AddContentForm } from "./add-content-form";
-import { authorizedFetch, type Content } from "./api";
+import { authorizedFetch, type Content, type PlatformAccount } from "./api";
 
 type AccountState = "loading" | "ready" | "error";
 type ContentState = "loading" | "ready" | "error";
@@ -26,6 +27,7 @@ function ContentPage() {
 	const [account, setAccount] = useState<AccountState>("loading");
 	const [content, setContent] = useState<Content[]>([]);
 	const [contentState, setContentState] = useState<ContentState>("loading");
+	const [selectedAccount, setSelectedAccount] = useState<PlatformAccount | null>(null);
 	// Why a video didn't upload, by content ID. Kept only until the page reloads.
 	const [uploadErrors, setUploadErrors] = useState(() => new Map<number, string>());
 
@@ -104,6 +106,7 @@ function ContentPage() {
 
 	return (
 		<>
+			<AccountsSection onSelect={setSelectedAccount} />
 			<AddContentForm onAdd={addItem} />
 			{contentState === "loading" && <p role="status">Loading your content...</p>}
 			{contentState === "error" && <p role="alert">Could not load your content. Reload the page to try again.</p>}
