@@ -24,7 +24,7 @@ Milestone 0 (runnable authenticated foundation) is complete. Docker Compose runs
 
 Milestone 1 (a local fake publishing loop) is in progress. Done so far: content metadata in PostgreSQL; authenticated `POST /content` and `GET /content` scoped to the signed in creator; a web page to create and list content; one local media file per content item via authenticated `POST /content/{id}/media` (MP4 or WebM, up to 100 MiB, stored in a Docker volume); the fake platform account schema with ownership, uniqueness, validation, and migration lifecycle tests (M1.5); authenticated creation and listing of deterministic fake platform accounts scoped to each creator (M1.6); and the `posts` table that records each published or failed post, with the database rejecting cross-user and double posts (M1.7).
 
-Next: synchronous publishing to a fake platform and the web screens for upload, account selection, and publishing.
+Next: the web screens for upload, account selection, and publishing.
 
 Not yet built: real social platform integrations, metrics, and cloud deployment.
 
