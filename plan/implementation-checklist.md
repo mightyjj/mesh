@@ -471,7 +471,7 @@ JSON:
 
 ### M1.11: Publish and display the fake result
 
-- [ ] Add a caption and publish action for uploaded content and the selected
+- [x] Add a caption and publish action for uploaded content and the selected
   fake account.
 - Scope: call the publish route and display each saved post's account, status,
   and external ID, or its failure reason when it failed, as labelled fields, so
