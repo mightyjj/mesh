@@ -11,6 +11,7 @@ export function AddContentForm({ onAdd }: { onAdd: (item: Content, uploadError?:
 	const [titleError, setTitleError] = useState(false);
 	const [submitError, setSubmitError] = useState(false);
 	const [submitting, setSubmitting] = useState(false);
+	const [status, setStatus] = useState("");
 	const videoInput = useRef<HTMLInputElement>(null);
 
 	async function addContent(event: FormEvent<HTMLFormElement>) {
@@ -24,6 +25,7 @@ export function AddContentForm({ onAdd }: { onAdd: (item: Content, uploadError?:
 		if (!video) return;
 
 		setSubmitError(false);
+		setStatus("");
 		setSubmitting(true);
 		let item: Content;
 		try {
@@ -61,6 +63,7 @@ export function AddContentForm({ onAdd }: { onAdd: (item: Content, uploadError?:
 			uploadError = uploadFailedFallback;
 		}
 		onAdd(item, uploadError);
+		setStatus(uploadError === undefined ? "Video uploaded." : "");
 		setSubmitting(false);
 	}
 
@@ -83,7 +86,7 @@ export function AddContentForm({ onAdd }: { onAdd: (item: Content, uploadError?:
 			<input id="content-video" ref={videoInput} type="file" accept="video/mp4,video/webm" required />
 			<button type="submit" disabled={submitting}>Add content</button>
 			{/* Always rendered, so screen readers announce the text when it appears. */}
-			<p role="status">{submitting && "Uploading..."}</p>
+			<p role="status">{submitting ? "Uploading..." : status}</p>
 			{submitError && <p role="alert">Could not add that. Try again.</p>}
 		</form>
 	);

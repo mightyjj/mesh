@@ -27,7 +27,7 @@ function ContentPage() {
 	const [content, setContent] = useState<Content[]>([]);
 	const [contentState, setContentState] = useState<ContentState>("loading");
 	// Why a video didn't upload, by content ID. Kept only until the page reloads.
-	const [uploadErrors, setUploadErrors] = useState(new Map<number, string>());
+	const [uploadErrors, setUploadErrors] = useState(() => new Map<number, string>());
 
 	useEffect(() => {
 		let cancelled = false;
@@ -84,7 +84,7 @@ function ContentPage() {
 	}, [account, getToken]);
 
 	function addItem(item: Content, uploadError?: string) {
-		setContent((items) => [...items, item]);
+		setContent((items) => [...items.filter((existing) => existing.content_id !== item.content_id), item]);
 		setContentState("ready");
 		if (uploadError !== undefined) {
 			setUploadErrors((errors) => new Map(errors).set(item.content_id, uploadError));
