@@ -488,7 +488,7 @@ JSON:
 
 ### M1.12: Pipeline smoke test (required)
 
-- [ ] Add one Go test that walks the whole fake publish path through the API
+- [x] Add one Go test that walks the whole fake publish path through the API
   router. It uses the database that CI has already migrated with goose, found
   through `DATABASE_URL`, and does not run migrations itself.
 - Why now: it needs only the API routes, so it lands right after M1.8a, before
