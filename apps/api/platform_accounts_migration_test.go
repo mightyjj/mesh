@@ -43,49 +43,13 @@ func TestPlatformAccountsMigrationLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	applyMigration := func(filename, direction string) {
-		t.Helper()
-
-		contents, err := os.ReadFile(filepath.Join("migrations", filename))
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		const upMarker = "-- +goose Up"
-		const downMarker = "-- +goose Down"
-		migration := string(contents)
-		upStart := strings.Index(migration, upMarker)
-		downStart := strings.Index(migration, downMarker)
-		if upStart < 0 || downStart < 0 || upStart >= downStart {
-			t.Fatalf("migration %s is missing valid goose markers", filename)
-		}
-
-		var migrationSQL string
-		switch direction {
-		case "Up":
-			migrationSQL = migration[upStart+len(upMarker) : downStart]
-		case "Down":
-			migrationSQL = migration[downStart+len(downMarker):]
-		default:
-			t.Fatalf("migration %s has unsupported direction %q", filename, direction)
-		}
-
-		migrationSQL = strings.TrimSpace(migrationSQL)
-		if migrationSQL == "" {
-			t.Fatalf("migration %s has an empty %s section", filename, strings.ToLower(direction))
-		}
-		if _, err := tx.ExecContext(ctx, migrationSQL); err != nil {
-			t.Fatalf("apply %s migration %s: %v", strings.ToLower(direction), filename, err)
-		}
-	}
-
 	for _, filename := range []string{
 		"20260830000000_create_users.sql",
 		"20260831000000_add_clerk_user_id.sql",
 		"20260901000000_create_content.sql",
 		"20260903000000_add_content_media_metadata.sql",
 	} {
-		applyMigration(filename, "Up")
+		applyMigration(t, ctx, tx, filename, "Up")
 	}
 
 	var userID int64
@@ -119,7 +83,7 @@ func TestPlatformAccountsMigrationLifecycle(t *testing.T) {
 	}
 
 	beforeUser, beforeContent := snapshot()
-	applyMigration("20261012000000_create_platform_accounts.sql", "Up")
+	applyMigration(t, ctx, tx, "20261012000000_create_platform_accounts.sql", "Up")
 
 	afterUser, afterContent := snapshot()
 	if beforeUser != afterUser || beforeContent != afterContent {
@@ -141,7 +105,7 @@ func TestPlatformAccountsMigrationLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	applyMigration("20261012000000_create_platform_accounts.sql", "Down")
+	applyMigration(t, ctx, tx, "20261012000000_create_platform_accounts.sql", "Down")
 
 	var tableName sql.NullString
 	if err := tx.QueryRowContext(ctx, "SELECT to_regclass($1::text)", schemaName+".platform_accounts").Scan(&tableName); err != nil {
@@ -156,7 +120,7 @@ func TestPlatformAccountsMigrationLifecycle(t *testing.T) {
 		t.Fatalf("existing rows changed during migration reversal: user before=%s after=%s, content before=%s after=%s", beforeUser, afterDownUser, beforeContent, afterDownContent)
 	}
 
-	applyMigration("20261012000000_create_platform_accounts.sql", "Up")
+	applyMigration(t, ctx, tx, "20261012000000_create_platform_accounts.sql", "Up")
 
 	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM platform_accounts").Scan(&accountCount); err != nil {
 		t.Fatal(err)
@@ -175,5 +139,43 @@ func TestPlatformAccountsMigrationLifecycle(t *testing.T) {
 	afterReapplyUser, afterReapplyContent := snapshot()
 	if beforeUser != afterReapplyUser || beforeContent != afterReapplyContent {
 		t.Fatalf("existing rows changed after migration reapplication: user before=%s after=%s, content before=%s after=%s", beforeUser, afterReapplyUser, beforeContent, afterReapplyContent)
+	}
+}
+
+// applyMigration runs the Up or Down section of one goose migration file
+// inside tx, so a lifecycle test can roll everything back.
+func applyMigration(t *testing.T, ctx context.Context, tx *sql.Tx, filename, direction string) {
+	t.Helper()
+
+	contents, err := os.ReadFile(filepath.Join("migrations", filename))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const upMarker = "-- +goose Up"
+	const downMarker = "-- +goose Down"
+	migration := string(contents)
+	upStart := strings.Index(migration, upMarker)
+	downStart := strings.Index(migration, downMarker)
+	if upStart < 0 || downStart < 0 || upStart >= downStart {
+		t.Fatalf("migration %s is missing valid goose markers", filename)
+	}
+
+	var migrationSQL string
+	switch direction {
+	case "Up":
+		migrationSQL = migration[upStart+len(upMarker) : downStart]
+	case "Down":
+		migrationSQL = migration[downStart+len(downMarker):]
+	default:
+		t.Fatalf("migration %s has unsupported direction %q", filename, direction)
+	}
+
+	migrationSQL = strings.TrimSpace(migrationSQL)
+	if migrationSQL == "" {
+		t.Fatalf("migration %s has an empty %s section", filename, strings.ToLower(direction))
+	}
+	if _, err := tx.ExecContext(ctx, migrationSQL); err != nil {
+		t.Fatalf("apply %s migration %s: %v", strings.ToLower(direction), filename, err)
 	}
 }

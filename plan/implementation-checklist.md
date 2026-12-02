@@ -262,7 +262,7 @@ PR 1 defines the contract that the route PRs implement:
 
 ### M1.7: Persist platform-specific posts
 
-- [ ] Add a Goose migration for `posts` linking content to a platform account.
+- [x] Add a Goose migration for `posts` linking content to a platform account.
 - Scope: owner-safe relationships, caption, status including `failed`, external
   post ID, failure reason, and timestamps.
 - Schema rules:
