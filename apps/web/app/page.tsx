@@ -1,13 +1,9 @@
 "use client";
 
 import { useAuth } from "@clerk/nextjs";
-import { FormEvent, useEffect, useState } from "react";
-
-type Content = {
-	content_id: number;
-	title: string;
-	created_at: string;
-};
+import { useEffect, useState } from "react";
+import { AddContentForm } from "./add-content-form";
+import { authorizedFetch, type Content } from "./api";
 
 type AccountState = "loading" | "ready" | "error";
 type ContentState = "loading" | "ready" | "error";
@@ -30,10 +26,8 @@ function ContentPage() {
 	const [account, setAccount] = useState<AccountState>("loading");
 	const [content, setContent] = useState<Content[]>([]);
 	const [contentState, setContentState] = useState<ContentState>("loading");
-	const [title, setTitle] = useState("");
-	const [titleError, setTitleError] = useState(false);
-	const [submitError, setSubmitError] = useState(false);
-	const [submitting, setSubmitting] = useState(false);
+	// Why a video didn't upload, by content ID. Kept only until the page reloads.
+	const [uploadErrors, setUploadErrors] = useState(() => new Map<number, string>());
 
 	useEffect(() => {
 		let cancelled = false;
@@ -41,13 +35,9 @@ function ContentPage() {
 		if (!isLoaded || !isSignedIn) return;
 
 		setAccount("loading");
-		getToken()
-			.then(async (response) => {
-				if (!response) throw new Error("Could not load session token");
-				const result = await fetch("/api/me", {
-					headers: { Authorization: `Bearer ${response}` },
-				});
-				if (!result.ok) throw new Error("Could not load current user");
+		authorizedFetch(getToken, "/api/me")
+			.then((response) => {
+				if (!response.ok) throw new Error("Could not load current user");
 			})
 			.then(() => {
 				if (!cancelled) {
@@ -71,12 +61,8 @@ function ContentPage() {
 		if (account !== "ready") return;
 
 		setContentState("loading");
-		getToken()
-			.then(async (token) => {
-				if (!token) throw new Error("Could not load session token");
-				const response = await fetch("/api/content", {
-					headers: { Authorization: `Bearer ${token}` },
-				});
+		authorizedFetch(getToken, "/api/content")
+			.then(async (response) => {
 				if (!response.ok) throw new Error("Could not load content");
 				return (await response.json()) as Content[];
 			})
@@ -97,33 +83,19 @@ function ContentPage() {
 		};
 	}, [account, getToken]);
 
-	async function addContent(event: FormEvent<HTMLFormElement>) {
-		event.preventDefault();
-		if (!title.trim()) {
-			setTitleError(true);
-			return;
+	function addItem(item: Content, uploadError?: string) {
+		setContent((items) => [...items.filter((existing) => existing.content_id !== item.content_id), item]);
+		setContentState("ready");
+		if (uploadError !== undefined) {
+			setUploadErrors((errors) => new Map(errors).set(item.content_id, uploadError));
 		}
+	}
 
-		setSubmitError(false);
-		setSubmitting(true);
-		try {
-			const token = await getToken();
-			if (!token) throw new Error("Could not load session token");
-			const response = await fetch("/api/content", {
-				method: "POST",
-				headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-				body: JSON.stringify({ title }),
-			});
-			if (!response.ok) throw new Error("Could not create content");
-			const item = (await response.json()) as Content;
-			setContent((items) => [...items, item]);
-			setContentState("ready");
-			setTitle("");
-		} catch {
-			setSubmitError(true);
-		} finally {
-			setSubmitting(false);
-		}
+	function videoStatus(item: Content) {
+		if (item.original_filename) return item.original_filename;
+		const uploadError = uploadErrors.get(item.content_id);
+		if (uploadError !== undefined) return <span role="alert">Video didn't upload: {uploadError}</span>;
+		return "No video";
 	}
 
 	if (!isLoaded || !isSignedIn) return <SignedOut />;
@@ -132,23 +104,7 @@ function ContentPage() {
 
 	return (
 		<>
-			<form onSubmit={addContent} aria-busy={submitting}>
-				<label htmlFor="content-title">Title</label>
-				<input
-					id="content-title"
-					value={title}
-					onChange={(event) => {
-						setTitle(event.target.value);
-						setTitleError(false);
-					}}
-					aria-describedby={titleError ? "title-helper title-error" : "title-helper"}
-					aria-invalid={titleError || undefined}
-				/>
-				<p id="title-helper">Just for you. This isn't the caption you publish.</p>
-				{titleError && <p id="title-error" role="alert">Enter a title</p>}
-				<button type="submit" disabled={submitting}>{submitting ? "Adding..." : "Add content"}</button>
-				{submitError && <p role="alert">Could not add that. Try again.</p>}
-			</form>
+			<AddContentForm onAdd={addItem} />
 			{contentState === "loading" && <p role="status">Loading your content...</p>}
 			{contentState === "error" && <p role="alert">Could not load your content. Reload the page to try again.</p>}
 			{contentState === "ready" && content.length === 0 && <p>You haven't added anything yet.</p>}
@@ -156,7 +112,8 @@ function ContentPage() {
 				<ul>
 					{content.map((item) => (
 						<li key={item.content_id}>
-							{item.title} <small><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleDateString()}</time></small>
+							{item.title} <small><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleDateString()}</time></small>{" "}
+							{videoStatus(item)}
 						</li>
 					))}
 				</ul>
