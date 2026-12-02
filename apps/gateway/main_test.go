@@ -354,6 +354,50 @@ func TestGatewayProxiesPublish(t *testing.T) {
 	}
 }
 
+func TestGatewayProxiesPostList(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			t.Errorf("expected method %s, got %s", http.MethodGet, r.Method)
+		}
+		if r.URL.Path != "/content/42/posts" {
+			t.Errorf("expected path /content/42/posts, got %s", r.URL.Path)
+		}
+		if got := r.Header.Get("Authorization"); got != "Bearer posts-token" {
+			t.Errorf("expected authorization header to pass through, got %q", got)
+		}
+		w.Header().Set("Cache-Control", "private, no-store")
+		_, _ = w.Write([]byte(`[{"post_id":7,"status":"published"}]`))
+	}))
+	defer api.Close()
+
+	gateway := httptest.NewServer(gatewayHandler(api.URL))
+	defer gateway.Close()
+
+	request, err := http.NewRequest(http.MethodGet, gateway.URL+"/api/content/42/posts", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer posts-token")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, response.StatusCode)
+	}
+	if got := response.Header.Get("Cache-Control"); got != "private, no-store" {
+		t.Fatalf("expected cache control header to pass through, got %q", got)
+	}
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(body) != `[{"post_id":7,"status":"published"}]` {
+		t.Fatalf("expected API response, got %q", body)
+	}
+}
+
 func TestAPIURL(t *testing.T) {
 	t.Setenv("API_URL", "http://api:8080")
 	if got := apiURL(); got != "http://api:8080" {

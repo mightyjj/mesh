@@ -22,9 +22,9 @@ Development happens in small, runnable steps tracked in [plan/implementation-che
 
 Milestone 0 (runnable authenticated foundation) is complete. Docker Compose runs PostgreSQL, migrations, the API, the gateway, and the web app. Clerk sign in maps to an internal user via `GET /me`. Pull request CI runs Go tests against PostgreSQL, `go vet`, `govulncheck`, `npm audit`, and the web build.
 
-Milestone 1 (a local fake publishing loop) is in progress. Done so far: content metadata in PostgreSQL; authenticated `POST /content` and `GET /content` scoped to the signed in creator; a web page to create and list content; one local media file per content item via authenticated `POST /content/{id}/media` (MP4 or WebM, up to 100 MiB, stored in a Docker volume); the fake platform account schema with ownership, uniqueness, validation, and migration lifecycle tests (M1.5); authenticated creation and listing of deterministic fake platform accounts scoped to each creator (M1.6); the `posts` table with ownership and outcome constraints (M1.7); browser upload and account selection screens (M1.9 and M1.10); and the browser publish screen (M1.11).
+Milestone 1 (a local fake publishing loop) is in progress. Done so far: content metadata in PostgreSQL; authenticated `POST /content` and `GET /content` scoped to the signed in creator; a web page to create and list content; one local media file per content item via authenticated `POST /content/{id}/media` (MP4 or WebM, up to 100 MiB, stored in a Docker volume); the fake platform account schema with ownership, uniqueness, validation, and migration lifecycle tests (M1.5); authenticated creation and listing of deterministic fake platform accounts scoped to each creator (M1.6); the `posts` table with ownership and outcome constraints (M1.7); browser upload and account selection screens (M1.9 and M1.10); and the browser publish screen with saved result display (M1.11).
 
-Next: reading saved post results through M1.8a and the required API pipeline smoke test.
+Next: the required API pipeline smoke test.
 
 Not yet built: real social platform integrations, metrics, and cloud deployment.
 

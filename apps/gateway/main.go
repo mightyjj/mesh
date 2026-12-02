@@ -32,6 +32,7 @@ func gatewayHandler(apiURL string) http.Handler {
 	router.Post("/api/content", apiProxy.ServeHTTP)
 	router.Post("/api/content/{contentID}/media", apiProxy.ServeHTTP)
 	router.Post("/api/content/{contentID}/publish", apiProxy.ServeHTTP)
+	router.Get("/api/content/{contentID}/posts", apiProxy.ServeHTTP)
 	router.Get("/api/platform-accounts", apiProxy.ServeHTTP)
 	router.Post("/api/platform-accounts", apiProxy.ServeHTTP)
 	return router
