@@ -4,6 +4,7 @@ import { useAuth } from "@clerk/nextjs";
 import { useEffect, useState } from "react";
 import { AccountsSection } from "./accounts-section";
 import { AddContentForm } from "./add-content-form";
+import { ContentItem } from "./content-item";
 import { authorizedFetch, type Content, type PlatformAccount } from "./api";
 
 type AccountState = "loading" | "ready" | "error";
@@ -93,13 +94,6 @@ function ContentPage() {
 		}
 	}
 
-	function videoStatus(item: Content) {
-		if (item.original_filename) return item.original_filename;
-		const uploadError = uploadErrors.get(item.content_id);
-		if (uploadError !== undefined) return <span role="alert">Video didn't upload: {uploadError}</span>;
-		return "No video";
-	}
-
 	if (!isLoaded || !isSignedIn) return <SignedOut />;
 	if (account === "loading") return <p role="status">Setting up your Mesh account...</p>;
 	if (account === "error") return <p role="alert">Could not set up your Mesh account. Reload the page to try again.</p>;
@@ -114,10 +108,13 @@ function ContentPage() {
 			{contentState === "ready" && content.length > 0 && (
 				<ul>
 					{content.map((item) => (
-						<li key={item.content_id}>
-							{item.title} <small><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleDateString()}</time></small>{" "}
-							{videoStatus(item)}
-						</li>
+						<ContentItem
+							key={item.content_id}
+							item={item}
+							getToken={getToken}
+							selectedAccount={selectedAccount}
+							uploadError={uploadErrors.get(item.content_id)}
+						/>
 					))}
 				</ul>
 			)}
