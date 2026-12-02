@@ -325,7 +325,7 @@ PR 1 defines the contract that the route PRs implement:
 
 ### M1.8: Publish synchronously to the fake platform
 
-- [ ] Add authenticated `POST /content/{id}/publish` for one fake account.
+- [x] Add authenticated `POST /content/{id}/publish` for one fake account.
 - Scope: validate ownership and uploaded media, create one post, return a
   deterministic external ID, and persist `published` status.
 - Out of scope: a generic provider interface, background jobs, retries,
