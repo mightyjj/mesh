@@ -19,6 +19,7 @@ export function ContentItem({
 	const [caption, setCaption] = useState("");
 	const [publishing, setPublishing] = useState(false);
 	const [publishError, setPublishError] = useState("");
+	const [publishNotice, setPublishNotice] = useState("");
 
 	useEffect(() => {
 		if (!item.original_filename) return;
@@ -46,6 +47,7 @@ export function ContentItem({
 		if (!selectedAccount || [...caption].length > maxCaptionCharacters) return;
 		setPublishing(true);
 		setPublishError("");
+		setPublishNotice("");
 		try {
 			const response = await authorizedFetch(getToken, `/api/content/${item.content_id}/publish`, {
 				method: "POST",
@@ -56,6 +58,7 @@ export function ContentItem({
 			const post = (await response.json()) as Post;
 			setPosts((items) => [...items.filter((existing) => existing.post_id !== post.post_id), post].sort((a, b) => a.post_id - b.post_id));
 			setPostsState("ready");
+			setPublishNotice(post.status === "published" ? "Published." : "Publishing failed; see the reason below.");
 		} catch (reason: unknown) {
 			setPublishError(reason instanceof Error ? reason.message : "Could not publish content");
 		} finally {
@@ -80,6 +83,7 @@ export function ContentItem({
 					<button type="button" onClick={publish} disabled={!selectedAccount || publishing || [...caption].length > maxCaptionCharacters}>
 						{publishing ? "Publishing..." : "Publish"}
 					</button>
+			<p role="status">{publishNotice}</p>
 					{publishError && <p role="alert">{publishError}</p>}
 					{postsState === "loading" && <p role="status">Loading publication results...</p>}
 					{postsState === "error" && <p role="alert">Could not load publication results. Reload the page to try again.</p>}
