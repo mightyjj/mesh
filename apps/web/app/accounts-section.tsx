@@ -7,6 +7,7 @@ type AccountState = "loading" | "ready" | "error";
 export function AccountsSection({ onSelect }: { onSelect: (account: PlatformAccount | null) => void }) {
 	const { getToken } = useAuth();
 	const [accounts, setAccounts] = useState<PlatformAccount[]>([]);
+	const [selectedAccountID, setSelectedAccountID] = useState<number | null>(null);
 	const [state, setState] = useState<AccountState>("loading");
 	const [creating, setCreating] = useState(false);
 	const [error, setError] = useState("");
@@ -20,9 +21,8 @@ export function AccountsSection({ onSelect }: { onSelect: (account: PlatformAcco
 			})
 			.then((items) => {
 				if (cancelled) return;
-				setAccounts(items);
+				setAccounts((current) => [...items, ...current.filter((account) => !items.some((item) => item.platform_account_id === account.platform_account_id))]);
 				setState("ready");
-				onSelect(items[0] ?? null);
 			})
 			.catch((reason: unknown) => {
 				if (!cancelled) {
@@ -35,6 +35,11 @@ export function AccountsSection({ onSelect }: { onSelect: (account: PlatformAcco
 		};
 	}, [getToken, onSelect]);
 
+	useEffect(() => {
+		const account = accounts.find((item) => item.platform_account_id === selectedAccountID) ?? accounts[0] ?? null;
+		onSelect(account);
+	}, [accounts, onSelect, selectedAccountID]);
+
 	async function createAccount() {
 		setCreating(true);
 		setError("");
@@ -44,7 +49,7 @@ export function AccountsSection({ onSelect }: { onSelect: (account: PlatformAcco
 			const account = (await response.json()) as PlatformAccount;
 			setAccounts((items) => [...items.filter((item) => item.platform_account_id !== account.platform_account_id), account]);
 			setState("ready");
-			onSelect(account);
+			setSelectedAccountID(account.platform_account_id);
 		} catch (reason: unknown) {
 			setError(reason instanceof Error ? reason.message : "Could not create account");
 		} finally {
@@ -68,11 +73,8 @@ export function AccountsSection({ onSelect }: { onSelect: (account: PlatformAcco
 					Account
 					<select
 						id="platform-account"
-						defaultValue={accounts[0].platform_account_id}
-						onChange={(event) => {
-							const account = accounts.find((item) => item.platform_account_id === Number(event.target.value));
-							onSelect(account ?? null);
-						}}
+						value={selectedAccountID ?? accounts[0].platform_account_id}
+						onChange={(event) => setSelectedAccountID(Number(event.target.value))}
 					>
 						{accounts.map((account) => (
 							<option key={account.platform_account_id} value={account.platform_account_id}>
