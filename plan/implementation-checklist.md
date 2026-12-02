@@ -423,7 +423,7 @@ JSON:
 
 ### M1.8a: List a content item's posts
 
-- [ ] Add authenticated `GET /content/{id}/posts` through the API and gateway.
+- [x] Add authenticated `GET /content/{id}/posts` through the API and gateway.
 - Why now: a saved publish result must survive a page reload, and background
   publishing (M4 in the roadmap) will poll this route.
 - Scope: ownership and the post JSON from the M1.8 API contract, in `post_id`
