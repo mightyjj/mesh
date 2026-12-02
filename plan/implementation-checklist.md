@@ -61,18 +61,20 @@ run with a real Clerk development sign in and an isolated PostgreSQL database.
 The manual browser flow uploaded a real five second MP4, created and selected a
 fake account, published with a caption, showed the saved `published` post and
 deterministic external ID, and showed the same result after a page reload.
-The observed publish response saved `post_id: 153`, `status: "published"`, and
-`external_post_id: "fake-post-218-1"`.
+The final UI gate saved `post_id: 285`, `status: "published"`, and
+`external_post_id: "fake-post-374-472"`.
 
 Observed checks included:
 
 - A repeated publish returned `409` with `content is already published to this account`.
 - An invalid video returned `415`, and a file over 100 MiB returned `413`; the
   content item remained visible with the upload failure message.
-- Caption lengths of 2,200 and 2,201 Unicode code points took the accepted and
-  rejected paths respectively.
-- The stale initial content request race was tested, and account and post
-  results were preserved during overlapping refreshes.
+- The browser Publish control stayed enabled at 2,200 emoji code points and
+  disabled at 2,201. The database boundary test separately accepted 2,200 and
+  rejected 2,201 characters.
+- Snapshot responses for accounts arriving after create and posts arriving
+  after publish were tested, and the newest results were preserved during
+  overlapping refreshes.
 - A foreign creator received `404` for both `GET /content/{id}/posts` and
   `POST /content/{id}/publish`.
 - The failed outcome UI was verified with a saved database fixture. Provider
