@@ -463,7 +463,7 @@ JSON:
 
 ### M1.10: Create and select a fake account in the web app
 
-- [ ] Add a small account section that creates and lists fake accounts.
+- [x] Add a small account section that creates and lists fake accounts.
 - Scope: accessible native controls and selection of one owned account.
 - Out of scope: real provider branding, OAuth, account settings, and deletion.
 - Verify: web build passes and a manual browser check creates and selects a

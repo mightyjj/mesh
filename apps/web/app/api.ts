@@ -7,6 +7,15 @@ export type Content = {
 	created_at: string;
 };
 
+export type PlatformAccount = {
+	platform_account_id: number;
+	platform: "fake";
+	external_account_id: string;
+	display_name: string;
+	created_at: string;
+	updated_at: string;
+};
+
 // Calls the Mesh API through the web app's rewrites as the signed-in Clerk user.
 export async function authorizedFetch(getToken: () => Promise<string | null>, path: string, init: RequestInit = {}) {
 	const token = await getToken();
