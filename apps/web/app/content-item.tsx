@@ -83,7 +83,7 @@ export function ContentItem({
 					<button type="button" onClick={publish} disabled={!selectedAccount || publishing || [...caption].length > maxCaptionCharacters}>
 						{publishing ? "Publishing..." : "Publish"}
 					</button>
-			<p role="status">{publishNotice}</p>
+						<p role="status">{publishNotice}</p>
 					{publishError && <p role="alert">{publishError}</p>}
 					{postsState === "loading" && <p role="status">Loading publication results...</p>}
 					{postsState === "error" && <p role="alert">Could not load publication results. Reload the page to try again.</p>}
