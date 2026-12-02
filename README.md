@@ -12,7 +12,7 @@ Cross-posting is the entry point. Mesh's long-term goal is to help creators lear
 - `apps/api` - Go backend API
 - `apps/gateway` - Go reverse proxy in front of the API
 - `apps/api/migrations` - Goose PostgreSQL migrations
-- `plan` - product brief and the active implementation checklist
+- `plan` - product brief, the active implementation checklist, and the proposed [roadmap to real publishing](plan/roadmap-to-real-publishing.md)
 - `infra` - placeholder for infrastructure configuration
 - `docs` - placeholder for project documentation
 
